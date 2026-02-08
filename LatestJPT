@@ -1,0 +1,61 @@
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Player = game.Players.LocalPlayer
+
+-- GUI Setup for Mobile Toggle
+local ScreenGui = Instance.new("ScreenGui", game.CoreGui)
+local Toggle = Instance.new("TextButton", ScreenGui)
+
+Toggle.Size = UDim2.new(0, 120, 0, 50)
+Toggle.Position = UDim2.new(0.5, -60, 0.2, 0)
+Toggle.Text = "Fake Jump: OFF"
+Toggle.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+Toggle.TextColor3 = Color3.new(1, 0, 0)
+
+local fakeJumpEnabled = false
+local jumpPower = 50 -- Adjust height here
+
+Toggle.MouseButton1Click:Connect(function()
+    fakeJumpEnabled = not fakeJumpEnabled
+    Toggle.Text = fakeJumpEnabled and "Fake Jump: ON" or "Fake Jump: OFF"
+    Toggle.TextColor3 = fakeJumpEnabled and Color3.new(0, 1, 0) or Color3.new(1, 0, 0)
+end)
+
+-- Detect the Jump Request (Works for the Mobile Button)
+UserInputService.JumpRequest:Connect(function()
+    if not fakeJumpEnabled then return end
+    
+    local Character = Player.Character
+    local Humanoid = Character and Character:FindFirstChildOfClass("Humanoid")
+    local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+    
+    -- Check if character is on the ground so they can't "Infinite Jump"
+    if Humanoid and Root and Humanoid.FloorMaterial ~= Enum.Material.Air then
+        
+        -- 1. Play the Animation manually
+        local animator = Humanoid:FindFirstChildOfClass("Animator")
+        if animator then
+            local anim = Instance.new("Animation")
+            anim.AnimationId = (Humanoid.RigType == Enum.RigType.R15) and "rbxassetid://125750702" or "rbxassetid://121927532"
+            local track = animator:LoadAnimation(anim)
+            track:Play()
+        end
+        
+        -- 2. Apply Physical Velocity (Visible to others)
+        -- We keep X and Z velocity so you can keep walking/running
+        Root.AssemblyLinearVelocity = Vector3.new(Root.AssemblyLinearVelocity.X, jumpPower, Root.AssemblyLinearVelocity.Z)
+        
+        -- 3. The "Fake" Trick: Force the state to Running every frame for a short burst
+        -- This prevents jump-sensitive platforms from detecting the jump state.
+        local connection
+        local start = tick()
+        connection = RunService.Heartbeat:Connect(function()
+            if tick() - start > 0.5 then 
+                connection:Disconnect() 
+                return 
+            end
+            Humanoid:ChangeState(Enum.HumanoidStateType.Running)
+        end)
+    end
+end)
+
